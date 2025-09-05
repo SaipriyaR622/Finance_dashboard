@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - My Finance Manager</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #121212;
+      color: #e0e0e0;
+    }
+
+    .card {
+      background-color: #1e1e1e;
+      border: 1px solid #333;
+      border-radius: 12px;
+    }
+
+    .input {
+      width: 100%;
+      padding: 0.75rem;
+      background-color: #2c2c2c;
+      border: 1px solid #444;
+      border-radius: 8px;
+      color: #e0e0e0;
+      outline: none;
+    }
+
+    .btn {
+      padding: 0.75rem 1.5rem;
+      background-color: #4CAF50;
+      color: #fff;
+      border-radius: 8px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s;
+      border: none;
+    }
+
+    .btn:hover {
+      background-color: #45a049;
+    }
+
+    .stat-card {
+      background-color: #2c2c2c;
+      padding: 1rem;
+      border-radius: 12px;
+    }
+  </style>
+</head>
+
+<body class="p-4 md:p-8">
+  <div class="max-w-7xl mx-auto flex flex-col lg:flex-row gap-8">
+    <div class="flex-1">
+      <div class="flex justify-between items-center mb-6">
+        <h1 class="text-4xl font-bold text-green-400">Finance Dashboard</h1>
+        <button id="logoutBtn" class="btn">Logout</button>
+      </div>
+
+      <!-- Dashboard Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+        <div class="stat-card">
+          <h2 class="text-xl font-semibold mb-2 text-green-400">Total Salary</h2>
+          <p id="salary-value" class="text-3xl font-bold text-gray-200">$0</p>
+        </div>
+        <div class="stat-card">
+          <h2 class="text-xl font-semibold mb-2 text-blue-400">Total Investments</h2>
+          <p id="investments-value" class="text-3xl font-bold text-gray-200">$0</p>
+        </div>
+        <div class="stat-card">
+          <h2 class="text-xl font-semibold mb-2 text-yellow-400">Total Savings</h2>
+          <p id="savings-value" class="text-3xl font-bold text-gray-200">$0</p>
+        </div>
+      </div>
+
+      <!-- Crypto Prices Card -->
+      <div class="card p-6 mb-8 text-center">
+        <h2 class="text-2xl font-semibold mb-4">Crypto Prices</h2>
+        <div class="grid grid-cols-2 gap-6 mb-6">
+          <div>
+            <h3 class="text-lg font-medium text-yellow-400">Bitcoin (BTC)</h3>
+            <p id="btc-price" class="text-3xl font-bold text-yellow-500">Loading...</p>
+          </div>
+          <div>
+            <h3 class="text-lg font-medium text-blue-400">Ethereum (ETH)</h3>
+            <p id="eth-price" class="text-3xl font-bold text-blue-500">Loading...</p>
+          </div>
+        </div>
+        <div class="bg-gray-800 rounded-lg p-4">
+          <canvas id="cryptoChart" height="100"></canvas>
+        </div>
+        <p class="text-sm mt-2 text-gray-400">Data from CoinGecko API</p>
+      </div>
+
+      <!-- Finance Form + Chart -->
+      <div class="card p-6">
+        <div class="flex flex-col md:flex-row gap-6">
+          <div class="flex-1">
+            <h2 class="text-2xl font-semibold mb-4 text-center md:text-left">Update Your Finances</h2>
+            <form id="finance-form">
+              <label class="block mb-2 text-gray-400">Salary ($)</label>
+              <input type="number" id="salary-input" class="input mb-4" placeholder="e.g., 5000">
+
+              <label class="block mb-2 text-gray-400">Investments ($)</label>
+              <input type="number" id="investments-input" class="input mb-4" placeholder="e.g., 2000">
+
+              <label class="block mb-2 text-gray-400">Savings ($)</label>
+              <input type="number" id="savings-input" class="input mb-4" placeholder="e.g., 3000">
+
+              <button type="submit" class="btn w-full">Save Data</button>
+            </form>
+          </div>
+
+          <!-- Chart -->
+          <div class="flex-1">
+            <h2 class="text-2xl font-semibold mb-4 text-center">Your Allocation</h2>
+            <div class="p-4 bg-gray-800 rounded-lg shadow-inner" style="height:300px;">
+              <canvas id="financeChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js"></script>
+
+  <script>
+    const salaryInput = document.getElementById("salary-input");
+    const investmentsInput = document.getElementById("investments-input");
+    const savingsInput = document.getElementById("savings-input");
+    const salaryValue = document.getElementById("salary-value");
+    const investmentsValue = document.getElementById("investments-value");
+    const savingsValue = document.getElementById("savings-value");
+    const btcPriceDisplay = document.getElementById("btc-price");
+    const ethPriceDisplay = document.getElementById("eth-price");
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    let chartInstance = null;
+    let cryptoChart = null;
+    let btcHistory = [];
+    let ethHistory = [];
+    let timeLabels = [];
+
+    // Check if user is logged in
+    const loggedInUser = localStorage.getItem("loggedInUser");
+    if (!loggedInUser) {
+      window.location.href = "index.html";
+    }
+
+    // Load user's finance data
+    const usersData = JSON.parse(localStorage.getItem("usersFinance")) || {};
+    const userFinance = usersData[loggedInUser] || { salary: 0, investments: 0, savings: 0 };
+
+    function updateDashboard(data) {
+      salaryValue.textContent = `$${(data.salary || 0).toLocaleString()}`;
+      investmentsValue.textContent = `$${(data.investments || 0).toLocaleString()}`;
+      savingsValue.textContent = `$${(data.savings || 0).toLocaleString()}`;
+    }
+
+    function createOrUpdateChart(data) {
+      const chartData = {
+        labels: ["Salary", "Investments", "Savings"],
+        datasets: [{
+          data: [data.salary || 0, data.investments || 0, data.savings || 0],
+          backgroundColor: ["#4CAF50", "#2196F3", "#FFC107"],
+          borderColor: "#1e1e1e",
+          borderWidth: 2
+        }]
+      };
+
+      const config = {
+        type: "doughnut",
+        data: chartData,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: { color: "#e0e0e0" }
+            }
+          }
+        }
+      };
+
+      if (chartInstance) {
+        chartInstance.data = chartData;
+        chartInstance.update();
+      } else {
+        const ctx = document.getElementById("financeChart").getContext("2d");
+        chartInstance = new Chart(ctx, config);
+      }
+    }
+
+    async function fetchAndDisplayCryptoPrices() {
+      try {
+        const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd");
+        const data = await response.json();
+
+        const btcPrice = data.bitcoin.usd;
+        const ethPrice = data.ethereum.usd;
+
+        btcPriceDisplay.textContent = `$${btcPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        ethPriceDisplay.textContent = `$${ethPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+        // Store history
+        const now = new Date().toLocaleTimeString();
+        timeLabels.push(now);
+        btcHistory.push(btcPrice);
+        ethHistory.push(ethPrice);
+
+        if (timeLabels.length > 10) {
+          timeLabels.shift();
+          btcHistory.shift();
+          ethHistory.shift();
+        }
+
+        const ctx = document.getElementById("cryptoChart").getContext("2d");
+        if (cryptoChart) {
+          cryptoChart.data.labels = timeLabels;
+          cryptoChart.data.datasets[0].data = btcHistory;
+          cryptoChart.data.datasets[1].data = ethHistory;
+          cryptoChart.update();
+        } else {
+          cryptoChart = new Chart(ctx, {
+            type: "line",
+            data: {
+              labels: timeLabels,
+              datasets: [
+                {
+                  label: "BTC",
+                  data: btcHistory,
+                  borderColor: "#f2a900",
+                  backgroundColor: "rgba(242,169,0,0.2)",
+                  fill: true,
+                  tension: 0.3
+                },
+                {
+                  label: "ETH",
+                  data: ethHistory,
+                  borderColor: "#3c3cfc",
+                  backgroundColor: "rgba(60,60,252,0.2)",
+                  fill: true,
+                  tension: 0.3
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { labels: { color: "#e0e0e0" } }
+              },
+              scales: {
+                x: { ticks: { color: "#e0e0e0" } },
+                y: { ticks: { color: "#e0e0e0" } }
+              }
+            }
+          });
+        }
+
+      } catch (error) {
+        console.error("Error fetching crypto prices:", error);
+        btcPriceDisplay.textContent = "N/A";
+        ethPriceDisplay.textContent = "N/A";
+      }
+    }
+
+    // Load existing data
+    updateDashboard(userFinance);
+    createOrUpdateChart(userFinance);
+
+    // Form submit
+    document.getElementById("finance-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const data = {
+        salary: parseFloat(salaryInput.value) || 0,
+        investments: parseFloat(investmentsInput.value) || 0,
+        savings: parseFloat(savingsInput.value) || 0
+      };
+
+      // Save per user
+      usersData[loggedInUser] = data;
+      localStorage.setItem("usersFinance", JSON.stringify(usersData));
+
+      updateDashboard(data);
+      createOrUpdateChart(data);
+    });
+
+    // Logout
+    logoutBtn.addEventListener("click", () => {
+      localStorage.removeItem("loggedInUser");
+      window.location.href = "index.html";
+    });
+
+    // Initial setup
+    fetchAndDisplayCryptoPrices();
+    setInterval(fetchAndDisplayCryptoPrices, 30000); // refresh every 30s
+  </script>
+</body>
+</html>
